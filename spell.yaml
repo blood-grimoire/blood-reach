@@ -1,0 +1,36 @@
+name: blood-reach
+version: 0.1.0
+status: cast
+purpose: Fetch one URL with a bounded HTTP GET, behind the full Communion chain — Vessel validation, Gate judgement, the policy as transport config, and a response limit enforced at the wire.
+stance: open-local
+capabilities:
+  - pkg/http (declared by the package — Clock, Fs, Net, Process, Random, Scheduler)
+  - std.sys.Fs
+  - std.sys.Stdio
+declared_vs_enforced:
+  declared: pkg/http's wide capability set (Clock, Fs, Net, Process, Random, Scheduler), reported as declared, not hidden; plus this spell's own Fs read of the policy file
+  enforced: the Gate judgement runs before any request is built and a DENY ends the run with no wire contact; the parsed policy's allow_http and allow_private become the ClientFetchConfig, so judge and client read the same document in the same run; the response limit is enforced by pkg/http while the body arrives (ResponseError.BodyTooLarge), never counted after the fact
+prohibited:
+  - https (pkg/tls is unaudited; no policy in this chapter names an https host)
+  - signing
+  - transaction_submission
+  - retries
+deterministic: true
+inputs:
+  argv: the policy file path, the URL, then an optional max-bytes limit (default 65536)
+outputs:
+  stdout: one verdict line (FETCHED with status, byte count, and FNV-1a 64 digest, then the body verbatim; or the Gate DENY line verbatim; or EXCEEDED; or FETCH_ERROR), POLICY_ERROR or REACH_ERROR on a usage or policy failure
+  exit_code: 0 on a fetched response of any status, 1 on a denial, an exceeded limit, or a transport failure, 2 on a policy or usage error
+limits:
+  response_bytes: the max-bytes argument, default 65536, enforced at the wire by pkg/http
+  timeout_ms: 20000
+  requests_per_run: 1
+verification:
+  unit_tests: { required: true, result: "pass, 4 of 4 (FNV-1a 64 vectors, the Gate chain's deny-before-fetch verdicts, the receipt line, limit parsing)" }
+  negative_tests: { required: true, result: "pass, a denying policy earns DENY with no wire contact while the same Mock answers under the lab policy; a body past the limit earns EXCEEDED and no body" }
+  property_tests: { required: true, result: "pass, the cross-check's Python port of the judge agrees with the Blood verdicts, and its digest agrees on every fetched body" }
+  independent_implementation: { required: true, result: "pass, reach.py agrees byte for byte on stdout and exit code across allow, deny, missing, and exceeded cases against the live Blood Mock" }
+  independent_review: { required: true, result: pending }
+communion:
+  speaks_to: [COM-03, COM-06, COM-11]
+  gates_passed: none — the COM battery stands 0/12
