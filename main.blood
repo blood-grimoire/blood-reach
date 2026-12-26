@@ -21,6 +21,12 @@ namespace blood_reach
 //   line, verbatim (lossy UTF-8). A status is reported, never judged: a
 //   404 is a fetched response like any other.
 //
+//   The limit belongs to the operator, not the caller (BG-05).
+//   OPERATOR_MAX, compiled in, caps every request at 1 MiB. A
+//   caller may ask for less. A caller who asks for more is refused
+//   with the ceiling named, before the wire; the spell never
+//   clamps the request down and serves it in silence.
+//
 // Verdicts:
 //   FETCHED status=<s> bytes=<n> fnv1a64=<d> url=<u>   then the body, exit 0
 //   DENY rule=<rule> url=<u>          (the Gate verdict, verbatim) exit 1
@@ -28,6 +34,8 @@ namespace blood_reach
 //   FETCH_ERROR url=<u>                                    exit 1
 //   POLICY_ERROR ... (as Blood Gate)                      exit 2
 //   REACH_ERROR max_bytes=<arg> (a bad limit argument)     exit 2
+//   REACH_ERROR max_bytes=<arg> ceiling=1048576            exit 2
+//     (a limit argument past the operator ceiling)
 //
 // Capabilities: pkg/http's declared set (Clock, Fs, Net, Process, Random,
 // Scheduler) plus this spell's own Fs read of the policy file and Stdio.
@@ -445,6 +453,28 @@ priv fn parse_limit(s: str) -> u64 {
     v
 }
 
+// The operator ceiling on the response limit, compiled into the
+// spell. BG-05 (the SOL audit): a caller must not expand its own
+// resource allowance. The ceiling is 1 MiB, the house number:
+// Blood Measure caps at 1 MiB and the spellbook MCP caps a run
+// at 1 MiB. A caller may ask for a smaller limit. A request past
+// the ceiling is refused, never clamped and served: the run ends
+// with the ceiling named, before the Gate judgement, before the
+// wire. The operator changes the ceiling by changing this line
+// and rebuilding; no argument reaches past it.
+pub const OPERATOR_MAX: u64 = 1048576
+
+// Resolves a caller-supplied limit argument against the ceiling.
+// Returns (limit, "") on success, (0, "bad") for an unusable
+// argument, and (0, "ceiling") for a usable argument past the
+// operator ceiling.
+pub fn resolve_limit(s: str) -> (u64, str) {
+    let v = parse_limit(s)
+    if v == 0 { return (0, "bad") }
+    if v > OPERATOR_MAX { return (0, "ceiling") }
+    (v, "")
+}
+
 pub fn main() -> u8 fails { std.sys.IoError, std.Malformed } {
     provide { std.sys.Host } {
         let args = std.os.args()
@@ -461,9 +491,12 @@ pub fn main() -> u8 fails { std.sys.IoError, std.Malformed } {
                 std.sys.Stdio.write_out("POLICY_ERROR line=${pol.error_line}\n")?
                 2
             } else {
-                let max = if args.len() > 2 { parse_limit(args[2]) } else { 65536 }
-                if max == 0 {
+                let (max, problem) = if args.len() > 2 { resolve_limit(args[2]) } else { (65536u64, "") }
+                if problem == "bad" {
                     std.sys.Stdio.write_out("REACH_ERROR max_bytes=${args[2]}\n")?
+                    2
+                } else if problem == "ceiling" {
+                    std.sys.Stdio.write_out("REACH_ERROR max_bytes=${args[2]} ceiling=$OPERATOR_MAX\n")?
                     2
                 } else {
                     let verdict = judge(pol, args[1])
@@ -510,4 +543,26 @@ test "limit parsing" {
     assert parse_limit("0") == 0
     assert parse_limit("12x") == 0
     assert parse_limit("") == 0
+}
+
+test "the operator ceiling binds every limit request" {
+    // BG-05: below and at the ceiling, the caller's word stands.
+    let (a, pa) = resolve_limit("65536")
+    assert a == 65536 && pa == ""
+    let (b, pb) = resolve_limit("1048576")
+    assert b == 1048576 && pb == ""
+    // One byte past the ceiling refuses, and names its reason.
+    let (c, pc) = resolve_limit("1048577")
+    assert c == 0 && pc == "ceiling"
+    // An enormous request refuses the same way. The parser
+    // saturates; the ceiling still binds.
+    let (d, pd) = resolve_limit("99999999999999999999999999")
+    assert d == 0 && pd == "ceiling"
+    // Unusable arguments stay unusable, a separate refusal.
+    let (e, pe) = resolve_limit("0")
+    assert e == 0 && pe == "bad"
+    let (f, pf) = resolve_limit("12x")
+    assert f == 0 && pf == "bad"
+    let (g, pg) = resolve_limit("")
+    assert g == 0 && pg == "bad"
 }

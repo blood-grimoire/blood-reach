@@ -173,6 +173,15 @@ def main():
         urlbig = f"http://127.0.0.1:{PORT}/big"
         results.append(run_case("exceeded at the wire", ["fixtures/policy-lab.txt", urlbig, "100"],
                                   f"EXCEEDED limit=100 len={len(big)} url={urlbig}\n", 1))
+        # BG-05: the operator ceiling binds. A request past the
+        # ceiling refuses before the wire, with the ceiling named;
+        # a request at the ceiling is honored whole.
+        results.append(run_case("over-ceiling limit refused", ["fixtures/policy-lab.txt", url, "2097152"],
+                                  "REACH_ERROR max_bytes=2097152 ceiling=1048576\n", 2))
+        results.append(run_case("huge limit refused", ["fixtures/policy-lab.txt", url, "99999999999999999999999999"],
+                                  "REACH_ERROR max_bytes=99999999999999999999999999 ceiling=1048576\n", 2))
+        exp, code = expected_fetched(url)
+        results.append(run_case("at-ceiling limit honored", ["fixtures/policy-lab.txt", url, "1048576"], exp, code))
         return 0 if all(results) else 1
     finally:
         server.kill()

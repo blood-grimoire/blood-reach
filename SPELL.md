@@ -23,6 +23,13 @@ Usage: `blood_reach <policy-file> <url> [max-bytes]`. The limit defaults to 6553
 - `FETCH_ERROR url=<u>`. Exit 1. The transport failed for any other reason.
 - `POLICY_ERROR line=<n>`, `POLICY_ERROR file=<path>`. Exit 2. The policy is malformed or unreadable, exactly as Blood Gate reports it.
 - `REACH_ERROR usage`, `REACH_ERROR max_bytes=<arg>`. Exit 2.
+- `REACH_ERROR max_bytes=<arg> ceiling=1048576`. Exit 2. The limit argument stands past the operator ceiling. No request was built.
+
+## The operator ceiling
+
+The limit belongs to the operator, not the caller. The SOL audit named the old shape as finding BG-05: the caller set the response limit, and the parser accepted enormous values. A caller could expand its own resource allowance.
+
+The ceiling now stands compiled into the spell: `OPERATOR_MAX`, 1 MiB. The value is the house number. Blood Measure caps at 1 MiB. The spellbook MCP caps a run at 1 MiB. A caller may request a smaller limit, and the request stands. A caller who requests a larger limit is refused with the ceiling named, before the Gate judgement and before the wire. The spell never clamps an over-ceiling request down and serves it in silence: the refusal is the honest shape, and the ceiling prints in the verdict. The operator changes the ceiling by changing the constant and rebuilding. No argument reaches past it.
 
 The digest is FNV-1a 64 over the response body. The digest is a checksum. The digest is not a cryptographic hash.
 
@@ -32,7 +39,7 @@ One document speaks for both the judge and the client. A policy that denies clea
 
 ## Limits
 
-One URL per run. One GET per run. The response body is held in memory and printed whole. The request timeout is 20 seconds. Plain HTTP only: this chapter names no https host, and `pkg/tls` stays unaudited and unused.
+One URL per run. One GET per run. The response body is held in memory and printed whole. The request timeout is 20 seconds. The response limit defaults to 65536 bytes and never exceeds the operator ceiling of 1 MiB. Plain HTTP only: this chapter names no https host, and `pkg/tls` stays unaudited and unused.
 
 ## Failure modes
 

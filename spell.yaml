@@ -22,12 +22,12 @@ outputs:
   stdout: one verdict line (FETCHED with status, byte count, and FNV-1a 64 digest, then the body verbatim; or the Gate DENY line verbatim; or EXCEEDED; or FETCH_ERROR), POLICY_ERROR or REACH_ERROR on a usage or policy failure
   exit_code: 0 on a fetched response of any status, 1 on a denial, an exceeded limit, or a transport failure, 2 on a policy or usage error
 limits:
-  response_bytes: the max-bytes argument, default 65536, enforced at the wire by pkg/http
+  response_bytes: the max-bytes argument, default 65536, capped by the compiled-in operator ceiling of 1048576 bytes (BG-05: a caller may request less, never more; an over-ceiling request refuses before the wire), enforced at the wire by pkg/http
   timeout_ms: 20000
   requests_per_run: 1
 verification:
-  unit_tests: { required: true, result: "pass, 4 of 4 (FNV-1a 64 vectors, the Gate chain's deny-before-fetch verdicts, the receipt line, limit parsing)" }
-  negative_tests: { required: true, result: "pass, a denying policy earns DENY with no wire contact while the same Mock answers under the lab policy; a body past the limit earns EXCEEDED and no body" }
+  unit_tests: { required: true, result: "pass, 5 of 5 (FNV-1a 64 vectors, the Gate chain's deny-before-fetch verdicts, the receipt line, limit parsing, the operator ceiling)" }
+  negative_tests: { required: true, result: "pass, a denying policy earns DENY with no wire contact while the same Mock answers under the lab policy; a body past the limit earns EXCEEDED and no body; a limit past the operator ceiling earns REACH_ERROR with the ceiling named, before the wire" }
   property_tests: { required: true, result: "pass, the cross-check's Python port of the judge agrees with the Blood verdicts, and its digest agrees on every fetched body" }
   independent_implementation: { required: true, result: "pass, reach.py agrees byte for byte on stdout and exit code across allow, deny, missing, and exceeded cases against the live Blood Mock" }
   independent_review: { required: true, result: pending }

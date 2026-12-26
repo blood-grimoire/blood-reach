@@ -41,6 +41,12 @@ A status is reported, never judged: a 404 is a fetched response like any other. 
 - Live run against Blood Mock on loopback: `/hello` → FETCHED 200 with the exact body and the digest the cross-check predicts; the denying policy → `DENY rule=cleartext_http`, exit 1, no wire contact while the same server answers under the lab policy; `/missing` → FETCHED 404 with Mock's deterministic body; `/big` at limit 100 → `EXCEEDED limit=100 len=3001`, exit 1, no body printed
 - Cross-check: `reach.py check` — **AGREE** on all four cases
 
+## Repair — BG-05, the operator ceiling (2026-12-25)
+
+The SOL audit found that the caller set the response limit and the parser accepted enormous values. A caller could expand its own resource allowance. The ceiling now stands compiled into the spell: 1 MiB, the house number (Blood Measure's cap, the spellbook MCP's run cap). A request at or below the ceiling stands. A request past it earns `REACH_ERROR max_bytes=<arg> ceiling=1048576`, exit 2, before the wire. The spell refuses; it never clamps in silence.
+
+Post-repair receipts: `blood check` ok · `blood lint` 0 findings · `blood test` **5/5** (a ceiling test added) · binary 1,766,784 bytes · cross-check **AGREE** on all seven cases (the original four, plus an over-ceiling refusal, a huge-limit refusal, and an at-ceiling fetch honored whole).
+
 ## The law
 
 Blood is early pre-alpha: no backward compatibility before 1.0, an ownership checker with known gaps, unaudited cryptography/TLS. Everything in this org is **laboratory work** — no keys, no payments, no production. Reach fetches plain HTTP only, one bounded GET per run, behind a policy that spoke first. Claims are only what the receipts show.
